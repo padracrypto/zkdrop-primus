@@ -1,0 +1,90 @@
+# zkdrop-primus
+
+Gated NFT launchpad on BNB Smart Chain (chainId 56) using Primus Labs zkTLS. MVP, **not audited**.
+
+## Status
+
+| Task | State |
+| --- | --- |
+| X account ownership | Needs calibration before drops can be created |
+| Bybit spot volume | Needs calibration before drops can be created |
+| Google builder | Fallback demo only; can never mint on-chain |
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env.local   # fill in Primus credentials
+npm run dev
+```
+
+Proofs require the Primus browser extension.
+
+## Contracts
+
+```bash
+cd contracts
+git clone --depth 1 --branch v1.9.7 https://github.com/foundry-rs/forge-std lib/forge-std
+git clone --depth 1 --branch v5.1.0 https://github.com/OpenZeppelin/openzeppelin-contracts lib/openzeppelin-contracts
+forge test
+```
+
+The tests use a mock verifier that mirrors the upstream signature check. They do not exercise the deployed Primus contract or a real proof.
+
+## Calibration (required once per live task)
+
+The on-chain rule pins the exact request URL, method, body, response paths and conditions of a proof. These cannot be read from a template ID, so copy them from a real proof.
+
+1. Start the app with Primus credentials set, open `/create`, and choose the task.
+2. Open **Calibration (developer)** and run a proof.
+3. X: in `src/config/taskCatalog.ts`, set `rule: ownershipRule({ ... })` with the printed JSON, after deleting its `data` line.
+4. Bybit: use the printed `keyName` to run again with a condition and a distinctive threshold you pass, such as `1.2345`. Set `rule: thresholdRule({ ... }, { conditionField: '<keyName>', threshold: '1.2345' })`.
+5. Bybit: run once with a threshold you **fail**, and confirm that `data` differs from the passing run. If it is identical, do not ship the task.
+
+The helpers stop the build if the response path or timestamp format is not what the app expects.
+
+Also confirm:
+
+- `timestamp` is in milliseconds (13 digits). The contract assumes this and rejects every mint otherwise.
+- The URL and body contain nothing that changes between users or requests (timestamps, signatures). If they do, exact matching cannot work.
+- For X, `data` contains only the account identifier. It is used to allow one mint per account, so changing fields would weaken that.
+
+## Deploy
+
+### Before mainnet
+
+- [ ] Compare `contracts/src/IPrimusVerifier.sol` with [IPrimusZKTLS.sol](https://github.com/primus-labs/zktls-contracts/blob/main/src/IPrimusZKTLS.sol).
+- [ ] Confirm the BNB Chain verifier address in the [Primus on-chain docs](https://docs.primuslabs.xyz/enterprise/onchain-interaction/overview/) and on BscScan. No address is hardcoded here.
+- [ ] Complete calibration and make one real mint on BSC testnet with `PRIMUS_VERIFIER_BNB_TESTNET` set (the app is wired to mainnet, so change the chain in `src/lib/chain.ts` for this).
+- [ ] Get the contracts reviewed.
+
+### Factory
+
+```bash
+cd contracts
+export PRIMUS_VERIFIER_BNB_MAINNET=0x...   # the address you confirmed
+forge script script/Deploy.s.sol --rpc-url https://bsc-dataseed.bnbchain.org --account <keystore> --broadcast
+```
+
+### Vercel
+
+Import the repo (framework: Next.js, root directory: repo root) and set the variables from `.env.example`, except the `PRIMUS_VERIFIER_*` ones. `NEXT_PUBLIC_*` values are baked in at build time, so redeploy after changing them.
+
+## What the contract enforces
+
+The Primus verifier only checks the attestor's signature. `GatedDrop` additionally requires:
+
+- the proof was issued to the minting wallet;
+- it is at most 10 minutes old;
+- URL, method, body, response paths, conditions (and for thresholds, the passing result) match the drop's `ruleHash`;
+- one mint per wallet, no attestation reuse, and for ownership tasks one mint per proven account.
+
+## Known limits
+
+- **Threshold drops are per wallet, not per exchange account.** One qualifying Bybit account can prove for many wallets, one mint each.
+- The attestation does not include the template ID, so any proof matching the rule is accepted, whichever template produced it.
+- `/api/primus/sign` has no authentication. It allows 10 requests per minute per IP, counted separately by each server instance, so it slows abuse of your Primus quota but does not cap it.
+- The verifier is owned by Primus: its attestor set and any upgrades are a trust assumption, and each factory's verifier address is fixed.
+- Drop creation is permissionless, so drop names are untrusted.
+- Identity and attestation data passed to `mint` is public on-chain (for example the X screen name).
+- `npm audit` reports advisories, several in the Primus SDK's dependencies. Review before launch.
