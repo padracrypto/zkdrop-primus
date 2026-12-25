@@ -15,7 +15,7 @@ Gated NFT launchpad on BNB Smart Chain (chainId 56) using Primus Labs zkTLS. MVP
 | --- | --- |
 | X account ownership | Blocked: not calibrated, so drops cannot be created |
 | Bybit spot volume | Blocked: not calibrated, so drops cannot be created |
-| Google Account Ownership | Calibratable (Account Ownership template `77a68f69-69bc-4247-a44e-b503c6379769`); drops cannot be created until its rule is added |
+| Google Account Ownership | Calibrated (Account Ownership template `77a68f69-69bc-4247-a44e-b503c6379769`); rule configured in catalog, older demo-only drops remain `FALLBACK DEMO` |
 | Demo (no gate) | Simulated claim only; can never mint on-chain |
 
 Live X and Bybit gating is blocked by an external Primus calibration error (`00013`). The UI labels demo drops `OPEN DEMO`, Google drops created while it was demo-only `FALLBACK DEMO`, and drops that do not match a calibrated rule `UNVERIFIED`.

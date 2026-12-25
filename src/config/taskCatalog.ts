@@ -122,7 +122,15 @@ export const TASKS: readonly Task[] = [
     templateId: '77a68f69-69bc-4247-a44e-b503c6379769',
     jsonPath: JSON_PATHS.GOOGLE_BUILDER,
     mode: 'live',
-    rule: null,
+    rule: googleRule({
+      url: 'https://developers.google.com/_d/profile/user',
+      method: 'POST',
+      body: '',
+      responses: [{ keyName: '1', parseType: '', parsePath: '$[1]' }],
+      attConditions: '[{"op":"REVEAL_STRING","field":"$[1]","reveal_id":"1"}]',
+      additionParams: '{"algorithmType":"proxytls"}',
+      timestamp: 1798242040256,
+    }),
   },
   {
     key: 'OPEN_DEMO',
