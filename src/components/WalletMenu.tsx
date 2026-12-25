@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { bsc } from 'viem/chains';
@@ -87,6 +88,7 @@ export default function WalletMenu() {
               {connecting ? 'Check wallet…' : 'Switch to BSC 56'}
             </button>
           )}
+          <Link href="/my-drops" className="menu-item">My drops</Link>
           <button type="button" className="menu-item" onClick={copy}>{copied || 'Copy address'}</button>
           <a className="menu-item" href={`https://bscscan.com/address/${account}`} target="_blank" rel="noreferrer">
             View on BscScan ↗

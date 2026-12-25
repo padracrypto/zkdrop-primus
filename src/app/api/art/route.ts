@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { isHex } from 'viem';
 import { ART_MAX_BYTES, ART_SIGNATURE_TTL_MS, artMessage, sha256Hex, sniffImage } from '@/lib/art';
 import { artStorage, saveArt } from '@/lib/artStore';
-import { factoryAbi, factoryAddress, publicClient } from '@/lib/chain';
+import { factoryAddress, publicClient, readNewDrop } from '@/lib/chain';
 import { clientIp, rateLimit } from '@/lib/rateLimit';
 
 export const runtime = 'nodejs';
@@ -13,18 +13,6 @@ const fail = (error: string, status = 400, headers?: HeadersInit) => NextRespons
 /** Lets the UI say up front whether uploads will be public. */
 export function GET() {
   return NextResponse.json({ storage: artStorage() });
-}
-
-/** A just-mined drop can lag on a load-balanced RPC, so retry briefly. */
-async function readDrop(id: bigint) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await publicClient.readContract({ address: factoryAddress!, abi: factoryAbi, functionName: 'getDrop', args: [id] });
-    } catch (e) {
-      if (attempt === 3) throw e;
-      await new Promise((r) => setTimeout(r, 1500));
-    }
-  }
 }
 
 /** Stores artwork for a drop. Only the drop's on-chain creator can sign for it. */
@@ -57,7 +45,7 @@ export async function POST(req: Request) {
   if (!contentType) return fail('Only PNG, JPEG or WebP images are accepted');
 
   try {
-    const { drop, creator } = await readDrop(BigInt(id));
+    const { drop, creator } = await readNewDrop(BigInt(id));
     const signed = await publicClient.verifyMessage({
       address: creator,
       message: artMessage(drop, await sha256Hex(buffer), issuedAt),

@@ -154,6 +154,7 @@ export default function DropPage() {
             <CopyAddress label="Contract" address={drop.drop} />
             <CopyAddress label="Creator" address={drop.creator} />
             <CopyAddress label="Factory" address={factoryAddress} />
+            <p className="small-text"><Link href={`/creator/${drop.creator}`}>All drops by this creator →</Link></p>
             <dl className="spaced">
               <dt>Rule hash</dt>
               <dd className="mono wrap">{drop.ruleHash}</dd>

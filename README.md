@@ -27,6 +27,13 @@ The contracts store no image and set no `tokenURI`, so artwork is hosted by the 
 - Local or self-hosted: images are saved to `./.data/art`.
 - Creators can add or replace artwork later under **Manage artwork** on the drop page.
 
+## Public listing and creator pages
+
+- The Drops feed shows public drops, most claimed first (ties: newest). `/creator/<address>` and `/my-drops` show all of an address's drops.
+- Hiding a drop needs a signature from its creator. It is a display preference, not privacy: the drop stays on-chain, opens by direct link and appears on the creator page.
+- Preferences live in the artwork store (Vercel Blob, or `./.data/unlisted`). A drop with no record is public, so without storage every drop is listed.
+- The browser reads every factory drop to sort them. That suits a small factory; thousands of drops would need an indexer.
+
 ## Run locally
 
 ```bash

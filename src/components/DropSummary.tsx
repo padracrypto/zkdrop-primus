@@ -11,7 +11,7 @@ export function Supply({ minted, max }: { minted: bigint | null; max: bigint }) 
   return (
     <div className="supply">
       <div className="supply-label">
-        <span>{minted === null ? 'Minted count unavailable' : minted >= max ? 'Sold out' : 'Minted'}</span>
+        <span>{minted === null ? 'Claim count unavailable' : minted >= max ? 'Sold out' : 'Claimed'}</span>
         <span className="mono">{minted === null ? `${max} max` : `${minted} / ${max}`}</span>
       </div>
       <div className="bar" aria-hidden><div style={{ width: `${percent}%` }} /></div>

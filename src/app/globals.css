@@ -136,9 +136,13 @@ dd { margin: 0; overflow-wrap: anywhere; }
 fieldset { min-width: 0; }
 fieldset:disabled { opacity: 0.55; }
 label { display: block; margin: 0.6rem 0; min-width: 0; font-size: 0.9rem; font-weight: 500; }
-input:not([type='radio'], [type='file']) { display: block; width: 100%; margin-top: 0.35rem; padding: 0.65rem 0.75rem; background: var(--bg); color: inherit; border: 1px solid var(--border-strong); border-radius: 10px; font: inherit; }
+input:not([type='radio'], [type='file'], [type='checkbox']) { display: block; width: 100%; margin-top: 0.35rem; padding: 0.65rem 0.75rem; background: var(--bg); color: inherit; border: 1px solid var(--border-strong); border-radius: 10px; font: inherit; }
 input::placeholder { color: #5d6474; }
-input[type='radio'] { accent-color: var(--accent); }
+input[type='radio'], input[type='checkbox'] { accent-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 0.6rem; margin-top: 0; font-weight: 600; cursor: pointer; }
+.check + p { margin: 0; }
+.feed-tabs { margin: 0.25rem 0 0; }
+.spaced-top { margin-top: 1rem; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); column-gap: 1rem; }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem; border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; }
 .option.selected { border-color: var(--accent); background: #f0b90b0d; }

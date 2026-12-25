@@ -11,6 +11,7 @@ import { TASKS, findTask, type Task, type TaskKey } from '@/config/taskCatalog';
 import type { ArtStorage } from '@/lib/art';
 import { publishArt, type PublishResult } from '@/lib/artClient';
 import { connectWallet, errorMessage, factoryAbi, factoryAddress, publicClient } from '@/lib/chain';
+import { publishListing, type ListingResult } from '@/lib/listingClient';
 import { isValidThreshold, ruleHashFor } from '@/lib/rule';
 
 const isLocked = (t: Task) => t.mode === 'live' && !t.rule;
@@ -25,13 +26,14 @@ const STORAGE_LABELS = {
   checking: 'Checking artwork storage…',
 };
 
-type Created = { id: string; drop: Address; name: string; mode: Task['mode']; image: Blob; preview: string; art: PublishResult | null };
+type Created = { id: string; drop: Address; name: string; mode: Task['mode']; image: Blob; preview: string; art: PublishResult | null; listed: boolean; listing: ListingResult | null };
 
 export default function Create() {
   const connecting = useIsConnecting();
   const [form, setForm] = useState({ name: '', symbol: '', maxSupply: '100', price: '0.01', threshold: '1000' });
   const [taskKey, setTaskKey] = useState<TaskKey>(OPEN_TASKS[0].key);
   const [image, setImage] = useState<Blob | null>(null);
+  const [listPublicly, setListPublicly] = useState(true);
   const [storage, setStorage] = useState<ArtStorage | 'unknown' | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [step, setStep] = useState('');
@@ -76,11 +78,18 @@ export default function Create() {
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== 'success') throw new Error('Transaction reverted');
       const [log] = parseEventLogs({ abi: factoryAbi, eventName: 'DropCreated', logs: receipt.logs });
-      const next: Created = { id: String(log.args.id), drop: log.args.drop, name: form.name, mode: task.mode, image, preview: URL.createObjectURL(image), art: null };
+      const next: Created = { id: String(log.args.id), drop: log.args.drop, name: form.name, mode: task.mode, image, preview: URL.createObjectURL(image), art: null, listed: listPublicly || storage === 'none', listing: null };
 
+      setCreated(next); // the drop exists now, so show the invite while the signatures complete
+      // Public is the default and needs no record. Hiding goes first, to keep it off the feed.
+      let listing: ListingResult | null = null;
+      if (!next.listed) {
+        setStep('Sign the message in your wallet to keep this drop off the Drops feed…');
+        listing = await publishListing(next.id, next.drop, false);
+        setCreated({ ...next, listing });
+      }
       setStep('Sign the message in your wallet to publish the artwork…');
-      setCreated(next); // the drop exists now, so show the invite while the artwork uploads
-      setCreated({ ...next, art: await publishArt(next.id, next.drop, image) });
+      setCreated({ ...next, listing, art: await publishArt(next.id, next.drop, image) });
       window.scrollTo({ top: 0 });
     } catch (err) {
       setError(errorMessage(err));
@@ -93,6 +102,13 @@ export default function Create() {
     setStep('Publishing artwork…');
     const art = await publishArt(created!.id, created!.drop, created!.image);
     setCreated({ ...created!, art });
+    setStep('');
+  }
+
+  async function retryListing() {
+    setStep('Saving listing preference…');
+    const listing = await publishListing(created!.id, created!.drop, false);
+    setCreated({ ...created!, listing });
     setStep('');
   }
 
@@ -110,7 +126,16 @@ export default function Create() {
           <h1>{created.name}</h1>
           <StatusBadge status={created.mode} />
         </div>
-        {!created.art && <p role="status" className="notice">Sign the message in your wallet to publish the artwork…</p>}
+        {!created.art && <p role="status" className="notice">{step}</p>}
+        {created.listing?.ok && <p className="muted small-text">Hidden from the Drops feed. The link below still works.</p>}
+        {created.listing?.ok === false && (
+          <div className="notice notice-bad" role="alert">
+            <strong>This drop is still listed publicly.</strong> {created.listing.reason}
+            <div className="actions">
+              <button onClick={retryListing} disabled={busy || connecting}>{busy ? 'Working…' : 'Retry hiding it'}</button>
+            </div>
+          </div>
+        )}
         {!published && created.art && (
           <div className="notice notice-bad" role="alert">
             <strong>Artwork is not public yet.</strong> {'reason' in created.art && created.art.reason}
@@ -128,6 +153,7 @@ export default function Create() {
           <CopyLink path={path} label="Copy invite link" className="" />
           {created.art && <Link href={path} className="button ghost">View drop</Link>}
         </div>
+        <p className="small-text"><Link href="/my-drops">See all my drops →</Link></p>
       </div>
     );
   }
@@ -182,6 +208,24 @@ export default function Create() {
                 🔒 {LOCKED_TASKS.map((t) => t.label).join(' and ')}: locked until calibrated (Primus error 00013).
               </p>
             )}
+          </fieldset>
+
+          <fieldset className="card" disabled={busy}>
+            <legend className="sr-only">Visibility</legend>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={listPublicly || storage === 'none'}
+                disabled={storage === 'none'}
+                onChange={(e) => setListPublicly(e.target.checked)}
+              />
+              List publicly on Drops
+            </label>
+            <p className="muted small-text">
+              {storage === 'none'
+                ? 'Hiding drops needs cloud storage, which is not configured here.'
+                : 'Factory drops stay on-chain and open by direct link either way. Unchecking hides this one from the Drops feed (one extra signature); your creator page still shows it.'}
+            </p>
           </fieldset>
 
           {!factoryAddress && <p className="notice notice-bad">NEXT_PUBLIC_FACTORY_ADDRESS is not set.</p>}

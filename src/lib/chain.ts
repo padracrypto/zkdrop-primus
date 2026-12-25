@@ -100,6 +100,18 @@ export const factoryAbi = parseAbi([
   'event DropCreated(uint256 indexed id, address indexed drop, address indexed creator, bytes32 ruleHash)',
 ]);
 
+/** A just-mined drop can lag on a load-balanced RPC, so retry briefly. */
+export async function readNewDrop(id: bigint) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await publicClient.readContract({ address: factoryAddress!, abi: factoryAbi, functionName: 'getDrop', args: [id] });
+    } catch (e) {
+      if (attempt === 3) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
+
 export const dropAbi = parseAbi([
   'struct AttNetworkRequest { string url; string header; string method; string body; }',
   'struct AttNetworkResponseResolve { string keyName; string parseType; string parsePath; }',
