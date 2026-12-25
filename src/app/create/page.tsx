@@ -17,6 +17,14 @@ const isLocked = (t: Task) => t.mode === 'live' && !t.rule;
 const OPEN_TASKS = TASKS.filter((t) => !isLocked(t));
 const LOCKED_TASKS = TASKS.filter(isLocked);
 
+const STORAGE_LABELS = {
+  blob: 'Cloud artwork storage active',
+  disk: 'Cloud storage inactive: saved on this server’s disk',
+  none: 'Cloud storage inactive: artwork stays in this browser',
+  unknown: 'Artwork storage status unavailable',
+  checking: 'Checking artwork storage…',
+};
+
 type Created = { id: string; drop: Address; name: string; mode: Task['mode']; image: Blob; preview: string; art: PublishResult | null };
 
 export default function Create() {
@@ -24,7 +32,7 @@ export default function Create() {
   const [form, setForm] = useState({ name: '', symbol: '', maxSupply: '100', price: '0.01', threshold: '1000' });
   const [taskKey, setTaskKey] = useState<TaskKey>(OPEN_TASKS[0].key);
   const [image, setImage] = useState<Blob | null>(null);
-  const [storage, setStorage] = useState<ArtStorage | null>(null);
+  const [storage, setStorage] = useState<ArtStorage | 'unknown' | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [step, setStep] = useState('');
   const [txHash, setTxHash] = useState<Hex | null>(null);
@@ -33,8 +41,8 @@ export default function Create() {
   useEffect(() => {
     fetch('/api/art')
       .then((r) => r.json())
-      .then((r) => setStorage(r.storage))
-      .catch(() => {});
+      .then((r) => setStorage(r.storage ?? 'unknown'))
+      .catch(() => setStorage('unknown'));
   }, []);
 
   const task = findTask(taskKey)!;
@@ -133,14 +141,11 @@ export default function Create() {
         <section className="card art-column">
           <h2>Artwork <span className="required">Required</span></h2>
           <ArtPicker onChange={setImage} disabled={busy} />
-          {storage === 'none' && (
-            <p className="notice notice-bad">
-              Image hosting is not configured on this server. Your artwork would only be visible in this browser.
-            </p>
-          )}
-          <p className="muted small-text">
-            Shown in zkDrop. The contract has no token metadata, so wallets and marketplaces will not display it.
+          <p className={`storage ${storage === 'blob' ? 'on' : storage === 'disk' || storage === 'none' ? 'off' : ''}`} role="status">
+            <span className="dot" aria-hidden />
+            {STORAGE_LABELS[storage ?? 'checking']}
           </p>
+          <p className="muted small-text">Shown in zkDrop only, not in wallets or marketplaces (no token metadata).</p>
         </section>
 
         <div className="stack">
@@ -170,11 +175,11 @@ export default function Create() {
             )}
             {task.requiresThreshold && !isValidThreshold(threshold) && <p className="error">Enter a positive number.</p>}
             {task.mode === 'fallback' && (
-              <p className="notice">Demo only: nobody can mint from this drop on-chain, and you still pay gas to create it.</p>
+              <p className="muted small-text">Demo only: can’t be minted on-chain, and creating it still costs gas.</p>
             )}
             {LOCKED_TASKS.length > 0 && (
               <p className="muted small-text">
-                🔒 {LOCKED_TASKS.map((t) => t.label).join(' and ')}: locked, see below.
+                🔒 {LOCKED_TASKS.map((t) => t.label).join(' and ')}: locked until calibrated (Primus error 00013).
               </p>
             )}
           </fieldset>
@@ -195,11 +200,7 @@ export default function Create() {
 
       {LOCKED_TASKS.length > 0 && (
         <details className="drawer card">
-          <summary>Why are {LOCKED_TASKS.map((t) => t.label).join(' and ')} locked?</summary>
-          <p className="muted">
-            They have not been calibrated: the app does not yet know the exact request a real proof makes, so it cannot
-            set the on-chain rule. They unlock once a developer adds that rule to the task catalog.
-          </p>
+          <summary>Calibrate locked tasks (developers)</summary>
           {LOCKED_TASKS.map((t) => (
             <div key={t.key}>
               <h3>{t.label}</h3>

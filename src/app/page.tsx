@@ -90,7 +90,10 @@ export default function Home() {
                 </div>
                 <Supply minted={d.minted} max={d.maxSupply} />
                 <p className="muted small-text" title={d.creator}>
-                  #{d.id} · by <span className="mono">{shortAddress(d.creator)}</span>
+                  #{d.id} · by <span className="mono">{shortAddress(d.creator)}</span> ·{' '}
+                  <a href={`https://bscscan.com/address/${d.drop}`} target="_blank" rel="noreferrer" title={d.drop}>
+                    Contract ↗
+                  </a>
                 </p>
                 <div className="drop-actions">
                   <Link href={`/drop/${d.id}`} className="button">Open</Link>

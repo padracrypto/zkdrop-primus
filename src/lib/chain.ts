@@ -12,11 +12,35 @@ export const factoryAddress: Address | null = isAddress(rawFactory) ? rawFactory
 export const getProvider = () =>
   typeof window === 'undefined' ? undefined : (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
 
+const DISCONNECTED_KEY = 'zkdrop:disconnected';
+let disconnected: boolean | null = null;
+
+/** Wallets have no standard disconnect, so the app also remembers the choice itself. */
+export function isDisconnected() {
+  if (disconnected === null) {
+    try {
+      disconnected = localStorage.getItem(DISCONNECTED_KEY) === '1';
+    } catch {
+      disconnected = false;
+    }
+  }
+  return disconnected;
+}
+
+function setDisconnected(value: boolean) {
+  disconnected = value;
+  try {
+    if (value) localStorage.setItem(DISCONNECTED_KEY, '1');
+    else localStorage.removeItem(DISCONNECTED_KEY);
+  } catch {}
+}
+
 async function openWallet() {
   const provider = getProvider();
   if (!provider) throw new Error('No browser wallet found.');
   const wallet = createWalletClient({ chain: bsc, transport: custom(provider) });
   const [account] = await wallet.requestAddresses();
+  setDisconnected(false);
   try {
     await wallet.switchChain({ id: bsc.id });
   } catch (e) {
@@ -49,6 +73,15 @@ export function connectWallet() {
     notify();
   }
   return pending;
+}
+
+export async function disconnectWallet() {
+  setDisconnected(true);
+  notify();
+  try {
+    // Not every wallet supports revoking; the flag above already hides the account here.
+    await getProvider()?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] });
+  } catch {}
 }
 
 export function errorMessage(e: unknown): string {
