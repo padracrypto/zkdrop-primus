@@ -12,3 +12,4 @@ contracts/broadcast/
 contracts/standard-input.json
 contracts/.env
 .env.local
+.data/

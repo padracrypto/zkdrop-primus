@@ -2,11 +2,12 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { formatEther, type Address, type Hex } from 'viem';
-import CopyAddress from '@/components/CopyAddress';
+import Artwork from '@/components/Artwork';
+import CopyLink from '@/components/CopyLink';
 import { StatusBadge, Supply } from '@/components/DropSummary';
 import { findTask } from '@/config/taskCatalog';
 import { dropAbi, errorMessage, factoryAbi, factoryAddress, publicClient } from '@/lib/chain';
-import { dropStatus } from '@/lib/drop';
+import { dropStatus, shortAddress } from '@/lib/drop';
 
 type Row = {
   id: number;
@@ -31,7 +32,7 @@ export default function Home() {
     const address = factoryAddress;
     (async () => {
       const count = Number(await publicClient.readContract({ address, abi: factoryAbi, functionName: 'dropCount' }));
-      // Newest first. Drop creation is permissionless, so names are untrusted.
+      // Newest first. Drop creation is permissionless, so names and artwork are untrusted.
       const ids = Array.from({ length: Math.min(count, PAGE) }, (_, i) => count - 1 - i);
       setRows(
         await Promise.all(
@@ -51,10 +52,11 @@ export default function Home() {
   return (
     <>
       <section className="hero">
-        <h1>zkTLS-gated NFT drops</h1>
-        <p className="muted">Prove something about a web account, then mint on BNB Smart Chain.</p>
+        <p className="eyebrow">BNB Smart Chain · zkTLS</p>
+        <h1>NFT drops gated by what you can prove</h1>
+        <p className="lead">Prove something about a web account, then claim your NFT.</p>
         <div className="actions">
-          <Link href="/create" className="button">Create drop</Link>
+          <Link href="/create" className="button">Launch a drop</Link>
           <Link href="/drop/demo" className="button ghost">Try the fallback demo</Link>
         </div>
       </section>
@@ -65,24 +67,39 @@ export default function Home() {
       </div>
       {!factoryAddress && <p className="notice notice-bad">NEXT_PUBLIC_FACTORY_ADDRESS is not set.</p>}
       {error && <p className="notice notice-bad" role="alert">{error}</p>}
-      {factoryAddress && !rows && !error && <p className="muted">Loading…</p>}
-      {rows?.length === 0 && <p className="card muted">No drops yet.</p>}
+      {factoryAddress && !rows && !error && (
+        <ul className="drops" aria-label="Loading drops">
+          {[0, 1, 2].map((i) => <li key={i} className="drop-card skeleton" />)}
+        </ul>
+      )}
+      {rows?.length === 0 && <p className="card muted">No drops yet. Be the first to launch one.</p>}
       <ul className="drops">
-        {rows?.map((d) => (
-          <li key={d.id} className="card">
-            <div className="card-head">
+        {rows?.map((d) => {
+          const name = d.name || `Drop #${d.id}`;
+          return (
+            <li key={d.id} className="drop-card">
+              <Link href={`/drop/${d.id}`} className="drop-art" tabIndex={-1} aria-hidden>
+                <Artwork address={d.drop} name={name} />
+              </Link>
               <StatusBadge status={dropStatus(d)} />
-              <span className="muted">#{d.id}</span>
-            </div>
-            <h3><Link href={`/drop/${d.id}`}>{d.name || `Drop #${d.id}`}</Link></h3>
-            <p className="muted">
-              {findTask(d.taskId)?.label ?? 'Unknown task'} · {formatEther(d.mintPrice)} BNB
-            </p>
-            <Supply minted={d.minted} max={d.maxSupply} />
-            <CopyAddress label="Contract" address={d.drop} />
-            <CopyAddress label="Creator" address={d.creator} />
-          </li>
-        ))}
+              <div className="drop-body">
+                <h3><Link href={`/drop/${d.id}`}>{name}</Link></h3>
+                <div className="drop-meta">
+                  <span>{findTask(d.taskId)?.label ?? 'Unknown task'}</span>
+                  <span className="price">{formatEther(d.mintPrice)} BNB</span>
+                </div>
+                <Supply minted={d.minted} max={d.maxSupply} />
+                <p className="muted small-text" title={d.creator}>
+                  #{d.id} · by <span className="mono">{shortAddress(d.creator)}</span>
+                </p>
+                <div className="drop-actions">
+                  <Link href={`/drop/${d.id}`} className="button">Open</Link>
+                  <CopyLink path={`/drop/${d.id}`} />
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </>
   );

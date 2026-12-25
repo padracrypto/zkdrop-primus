@@ -19,6 +19,14 @@ Gated NFT launchpad on BNB Smart Chain (chainId 56) using Primus Labs zkTLS. MVP
 
 Live X and Bybit gating is blocked by an external Primus calibration error (`00013`). The UI labels fallback drops `FALLBACK DEMO`, and drops that do not match a calibrated rule `UNVERIFIED`.
 
+## Artwork
+
+The contracts store no image and set no `tokenURI`, so artwork is hosted by the app: it shows in zkDrop, not in wallets or marketplaces. Only the drop's creator can set it, by signing a message the server checks against the factory.
+
+- Vercel: create a **public** Blob store and connect it to the project (sets `BLOB_READ_WRITE_TOKEN`), then redeploy. Without it, uploads stay in the creator's browser only.
+- Local or self-hosted: images are saved to `./.data/art`.
+- Creators can add or replace artwork later under **Manage artwork** on the drop page.
+
 ## Run locally
 
 ```bash
@@ -44,8 +52,8 @@ The tests use a mock verifier that mirrors the upstream signature check. They do
 
 The on-chain rule pins the exact request URL, method, body, response paths and conditions of a proof. These cannot be read from a template ID, so copy them from a real proof.
 
-1. Start the app with Primus credentials set, open `/create`, and choose the task.
-2. Open **Calibration (developer)** and run a proof.
+1. Start the app with Primus credentials set and open `/create`.
+2. Expand **Why are … locked?**, open **Calibration (developer)** under the task, and run a proof.
 3. X: in `src/config/taskCatalog.ts`, set `rule: ownershipRule({ ... })` with the printed JSON, after deleting its `data` line.
 4. Bybit: use the printed `keyName` to run again with a condition and a distinctive threshold you pass, such as `1.2345`. Set `rule: thresholdRule({ ... }, { conditionField: '<keyName>', threshold: '1.2345' })`.
 5. Bybit: run once with a threshold you **fail**, and confirm that `data` differs from the passing run. If it is identical, do not ship the task.

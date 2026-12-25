@@ -2,15 +2,19 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { formatEther, type Address } from 'viem';
+import { formatEther } from 'viem';
+import ArtPicker from '@/components/ArtPicker';
+import Artwork from '@/components/Artwork';
 import CopyAddress from '@/components/CopyAddress';
+import CopyLink from '@/components/CopyLink';
 import { StatusBadge, Supply } from '@/components/DropSummary';
 import FallbackDemo from '@/components/FallbackDemo';
-import { useIsConnecting } from '@/components/useWallet';
+import LiveClaim from '@/components/LiveClaim';
+import { useWallet } from '@/components/useWallet';
 import { findTask } from '@/config/taskCatalog';
-import { connectWallet, dropAbi, errorMessage, factoryAbi, factoryAddress, publicClient } from '@/lib/chain';
+import { publishArt } from '@/lib/artClient';
+import { dropAbi, factoryAbi, factoryAddress, publicClient } from '@/lib/chain';
 import { dropStatus } from '@/lib/drop';
-import { runProof, toContractAttestation, type Proof } from '@/lib/primus';
 
 async function loadDrop(id: bigint) {
   const info = await publicClient.readContract({ address: factoryAddress!, abi: factoryAbi, functionName: 'getDrop', args: [id] });
@@ -18,14 +22,42 @@ async function loadDrop(id: bigint) {
   return { ...info, minted };
 }
 
+/** Creator-only: add or replace artwork, including for drops made before uploads existed. */
+function ManageArt({ id, drop, onSaved }: { id: string; drop: string; onSaved: () => void }) {
+  const [image, setImage] = useState<Blob | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  async function save() {
+    setBusy(true);
+    setMessage('');
+    const result = await publishArt(id, drop, image!);
+    setBusy(false);
+    setMessage(
+      result.saved === 'server'
+        ? 'Artwork published.'
+        : `Not published: ${result.reason}${result.saved === 'local' ? ' A copy is saved in this browser only.' : ''}`,
+    );
+    onSaved();
+  }
+
+  return (
+    <details className="drawer card">
+      <summary>Manage artwork (creator)</summary>
+      <ArtPicker onChange={setImage} disabled={busy} />
+      <button className="wide" onClick={save} disabled={!image || busy}>{busy ? 'Saving…' : 'Sign and publish'}</button>
+      {message && <p role="status">{message}</p>}
+    </details>
+  );
+}
+
 export default function DropPage() {
   const { id } = useParams<{ id: string }>();
-  const connecting = useIsConnecting();
+  const { account } = useWallet();
   const [drop, setDrop] = useState<Awaited<ReturnType<typeof loadDrop>> | null>(null);
-  const [proof, setProof] = useState<{ account: Address; attestation: Proof } | null>(null);
-  const [status, setStatus] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'overview' | 'chain'>('overview');
+  const [artVersion, setArtVersion] = useState(0);
 
   const isDemo = id === 'demo';
   const valid = /^\d+$/.test(id);
@@ -35,16 +67,24 @@ export default function DropPage() {
     if (valid && factoryAddress) refresh().catch(() => setError('Could not load this drop.'));
   }, [valid, refresh]);
 
-  const back = <Link href="/" className="muted">← All drops</Link>;
+  const back = <Link href="/" className="back">← All drops</Link>;
 
   if (isDemo) {
     return (
-      <div className="narrow">
+      <>
         {back}
-        <h1>Fallback demo</h1>
-        <p className="muted">This page has no contract and no on-chain data.</p>
-        <FallbackDemo task={findTask('GOOGLE_BUILDER')!} />
-      </div>
+        <div className="detail">
+          <section className="hero-card">
+            <Artwork name="Fallback demo" />
+            <div className="hero-body">
+              <StatusBadge status="fallback" />
+              <h1>Fallback demo</h1>
+              <p className="muted">This page has no contract and no on-chain data.</p>
+            </div>
+          </section>
+          <FallbackDemo task={findTask('GOOGLE_BUILDER')!} />
+        </div>
+      </>
     );
   }
   if (!valid) return <>{back}<p className="notice notice-bad">Unknown drop.</p></>;
@@ -53,101 +93,76 @@ export default function DropPage() {
 
   const task = findTask(drop.taskId);
   const kind = dropStatus(drop);
-  const soldOut = drop.minted >= drop.maxSupply;
-
-  async function act(fn: () => Promise<void>) {
-    setBusy(true);
-    setError('');
-    try {
-      await fn();
-    } catch (e) {
-      setStatus('');
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const prove = () =>
-    act(async () => {
-      setProof(null);
-      const { account } = await connectWallet();
-      setStatus('Generating proof…');
-      const condition =
-        task!.requiresThreshold && task!.rule
-          ? [[{ field: task!.rule.conditionField!, op: '>=', value: drop.threshold }]]
-          : undefined;
-      setProof({ account, attestation: await runProof(task!, account, condition) });
-      setStatus('Proof ready. Mint within 10 minutes.');
-    });
-
-  const mint = () =>
-    act(async () => {
-      const { wallet, account } = await connectWallet();
-      if (account !== proof!.account) throw new Error('Wallet changed. Generate a new proof.');
-      const { request } = await publicClient.simulateContract({
-        account,
-        address: drop.drop,
-        abi: dropAbi,
-        functionName: 'mint',
-        args: [toContractAttestation(proof!.attestation)],
-        value: drop.mintPrice,
-      });
-      setStatus('Confirm in your wallet…');
-      const receipt = await publicClient.waitForTransactionReceipt({ hash: await wallet.writeContract(request) });
-      if (receipt.status !== 'success') throw new Error('Mint reverted');
-      setProof(null);
-      setStatus('Minted!');
-      await refresh();
-    });
+  const name = drop.name || `Drop #${id}`;
+  const gate = `${task?.label ?? 'Unknown task'}${task?.requiresThreshold ? ` ≥ ${drop.threshold}` : ''}`;
 
   return (
     <>
       {back}
-      <div className="title-row">
-        <h1>{drop.name || `Drop #${id}`}</h1>
-        <StatusBadge status={kind} />
-      </div>
       <div className="detail">
-        <section className="card">
-          <h2>On-chain data</h2>
-          <dl>
-            <dt>Gating task</dt>
-            <dd>
-              {task?.label ?? 'Unknown task'}
-              {task?.requiresThreshold && ` ≥ ${drop.threshold}`}
-            </dd>
-            <dt>Mint price</dt>
-            <dd>{formatEther(drop.mintPrice)} BNB</dd>
-            <dt>Rule hash</dt>
-            <dd className="mono wrap">{drop.ruleHash}</dd>
-          </dl>
-          <Supply minted={drop.minted} max={drop.maxSupply} />
-          <CopyAddress label="Contract" address={drop.drop} />
-          <CopyAddress label="Creator" address={drop.creator} />
+        <section className="hero-card">
+          <Artwork address={drop.drop} name={name} version={artVersion} />
+          <div className="hero-body">
+            <div className="card-head">
+              <StatusBadge status={kind} />
+              <CopyLink path={`/drop/${id}`} />
+            </div>
+            <h1>{name}</h1>
+            <Supply minted={drop.minted} max={drop.maxSupply} />
+          </div>
         </section>
 
-        {kind === 'fallback' ? (
-          <FallbackDemo task={task!} />
-        ) : kind === 'unverified' ? (
-          <section className="card">
-            <h2>Minting disabled</h2>
-            <p className="notice notice-bad">This drop’s on-chain rule does not match this app’s catalog.</p>
-          </section>
-        ) : (
-          <section className="card">
-            <h2>Mint</h2>
-            <p className="muted">Sends a real transaction on BSC. Requires the Primus browser extension.</p>
-            <div className="actions">
-              <button onClick={prove} disabled={busy || connecting || soldOut}>1. Prove</button>
-              <button onClick={mint} disabled={busy || connecting || soldOut || !proof}>2. Mint</button>
-            </div>
-            {soldOut && <p>Sold out.</p>}
-            {status && <p role="status">{status}</p>}
-            {error && <p className="error" role="alert">{error}</p>}
-          </section>
-        )}
+        <div className="stack">
+          {kind === 'fallback' ? (
+            <FallbackDemo task={task!} />
+          ) : kind === 'unverified' ? (
+            <section className="card claim">
+              <h2>Claim disabled</h2>
+              <p className="notice notice-bad">This drop’s on-chain rule does not match this app’s catalog.</p>
+            </section>
+          ) : (
+            <LiveClaim task={task!} drop={drop} soldOut={drop.minted >= drop.maxSupply} onMinted={refresh} />
+          )}
+          {account === drop.creator && <ManageArt id={id} drop={drop.drop} onSaved={() => setArtVersion((v) => v + 1)} />}
+        </div>
       </div>
+
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
+        <button role="tab" aria-selected={tab === 'chain'} onClick={() => setTab('chain')}>On-chain &amp; Contract</button>
+      </div>
+      <section className="card" role="tabpanel">
+        {tab === 'overview' ? (
+          <dl>
+            <dt>Gating condition</dt>
+            <dd>{gate}</dd>
+            <dt>Mint price</dt>
+            <dd>{formatEther(drop.mintPrice)} BNB</dd>
+            <dt>Max supply</dt>
+            <dd>{String(drop.maxSupply)}</dd>
+            <dt>How to claim</dt>
+            <dd>
+              {kind === 'live'
+                ? 'Verify with the Primus extension, then claim within 10 minutes. One NFT per wallet.'
+                : kind === 'fallback'
+                  ? 'Demo only. Nobody can mint from this drop on-chain.'
+                  : 'Claiming is disabled here because the rule cannot be checked.'}
+            </dd>
+          </dl>
+        ) : (
+          <>
+            <CopyAddress label="Contract" address={drop.drop} />
+            <CopyAddress label="Creator" address={drop.creator} />
+            <CopyAddress label="Factory" address={factoryAddress} />
+            <dl className="spaced">
+              <dt>Rule hash</dt>
+              <dd className="mono wrap">{drop.ruleHash}</dd>
+              <dt>Explorer</dt>
+              <dd><a href={`https://bscscan.com/address/${drop.drop}`} target="_blank" rel="noreferrer">View on BscScan ↗</a></dd>
+            </dl>
+          </>
+        )}
+      </section>
     </>
   );
 }
