@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import type { Task } from '@/config/taskCatalog';
-import { connectWallet } from '@/lib/chain';
+import { useIsConnecting } from '@/components/useWallet';
+import { connectWallet, errorMessage } from '@/lib/chain';
 import { runProof } from '@/lib/primus';
 
 /** Developer helper: run a real proof and print the fields to copy into the task catalog. */
@@ -9,6 +10,7 @@ export default function Calibration({ task }: { task: Task }) {
   const [conditions, setConditions] = useState('');
   const [output, setOutput] = useState('');
   const [busy, setBusy] = useState(false);
+  const connecting = useIsConnecting();
 
   async function run() {
     setBusy(true);
@@ -25,16 +27,16 @@ export default function Calibration({ task }: { task: Task }) {
         ),
       );
     } catch (e) {
-      setOutput(e instanceof Error ? e.message : JSON.stringify(e));
+      setOutput(errorMessage(e));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <details>
+    <details className="dev-panel">
       <summary>Calibration (developer)</summary>
-      <p className="note">
+      <p className="muted">
         This task has no on-chain rule yet. Run a proof, then copy the result into src/config/taskCatalog.ts. The output
         may contain your own account data.
       </p>
@@ -44,7 +46,7 @@ export default function Calibration({ task }: { task: Task }) {
           <input value={conditions} onChange={(e) => setConditions(e.target.value)} placeholder='[[{"field":"<keyName>","op":">=","value":"1000"}]]' />
         </label>
       )}
-      <button type="button" onClick={run} disabled={busy}>{busy ? 'Proving…' : 'Run calibration proof'}</button>
+      <button type="button" onClick={run} disabled={busy || connecting}>{busy ? 'Proving…' : 'Run calibration proof'}</button>
       {output && <pre>{output}</pre>}
     </details>
   );

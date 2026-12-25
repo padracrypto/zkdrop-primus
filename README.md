@@ -2,13 +2,22 @@
 
 Gated NFT launchpad on BNB Smart Chain (chainId 56) using Primus Labs zkTLS. MVP, **not audited**.
 
+## Live deployment
+
+- App: https://zkdrop-brown.vercel.app
+- Demo drop: https://zkdrop-brown.vercel.app/drop/0 (`padra`, `FALLBACK DEMO`), contract `0xd06cECcAB75C10B5a24985B7174fd8Cf4F970cC8`
+- `LaunchpadFactory` on BSC mainnet (chain 56): `0x64F04594380e4A4EC7BD954EaED7e5F3cD542F23`, verified on BscScan
+- Factory deploy tx: `0x91df36c05192347806dd4c718f11e7d3b23d0df09517e494db2acf8e8de0fe68`
+
 ## Status
 
 | Task | State |
 | --- | --- |
-| X account ownership | Needs calibration before drops can be created |
-| Bybit spot volume | Needs calibration before drops can be created |
+| X account ownership | Blocked: not calibrated, so drops cannot be created |
+| Bybit spot volume | Blocked: not calibrated, so drops cannot be created |
 | Google builder | Fallback demo only; can never mint on-chain |
+
+Live X and Bybit gating is blocked by an external Primus calibration error (`00013`). The UI labels fallback drops `FALLBACK DEMO`, and drops that do not match a calibrated rule `UNVERIFIED`.
 
 ## Run locally
 

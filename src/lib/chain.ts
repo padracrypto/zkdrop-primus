@@ -9,18 +9,54 @@ export const publicClient = createPublicClient({
 const rawFactory = process.env.NEXT_PUBLIC_FACTORY_ADDRESS ?? '';
 export const factoryAddress: Address | null = isAddress(rawFactory) ? rawFactory : null;
 
-export async function connectWallet() {
-  const provider = (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
+export const getProvider = () =>
+  typeof window === 'undefined' ? undefined : (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
+
+async function openWallet() {
+  const provider = getProvider();
   if (!provider) throw new Error('No browser wallet found.');
   const wallet = createWalletClient({ chain: bsc, transport: custom(provider) });
   const [account] = await wallet.requestAddresses();
   try {
     await wallet.switchChain({ id: bsc.id });
-  } catch {
+  } catch (e) {
+    // A rejected or already-open request must not trigger a second prompt.
+    const { code } = e as { code?: number };
+    if (code === 4001 || code === -32002) throw e;
     await wallet.addChain({ chain: bsc });
     await wallet.switchChain({ id: bsc.id });
   }
   return { wallet, account };
+}
+
+let pending: ReturnType<typeof openWallet> | null = null;
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
+
+export const isConnecting = () => pending !== null;
+export function subscribeConnecting(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** Concurrent callers share one request, so the wallet is never prompted twice. */
+export function connectWallet() {
+  if (!pending) {
+    pending = openWallet().finally(() => {
+      pending = null;
+      notify();
+    });
+    notify();
+  }
+  return pending;
+}
+
+export function errorMessage(e: unknown): string {
+  const x = e as { code?: number; shortMessage?: string; message?: string; details?: string };
+  if (x.code === -32002 || /already (processing|pending)/i.test(`${x.message} ${x.details}`)) {
+    return 'A wallet request is already open. Finish it in your wallet, then try again.';
+  }
+  return x.shortMessage ?? x.message ?? JSON.stringify(e);
 }
 
 export const factoryAbi = parseAbi([

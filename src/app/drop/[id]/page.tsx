@@ -1,12 +1,16 @@
 'use client';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { formatEther, type Address } from 'viem';
+import CopyAddress from '@/components/CopyAddress';
+import { StatusBadge, Supply } from '@/components/DropSummary';
 import FallbackDemo from '@/components/FallbackDemo';
+import { useIsConnecting } from '@/components/useWallet';
 import { findTask } from '@/config/taskCatalog';
-import { connectWallet, dropAbi, factoryAbi, factoryAddress, publicClient } from '@/lib/chain';
+import { connectWallet, dropAbi, errorMessage, factoryAbi, factoryAddress, publicClient } from '@/lib/chain';
+import { dropStatus } from '@/lib/drop';
 import { runProof, toContractAttestation, type Proof } from '@/lib/primus';
-import { ruleHashFor } from '@/lib/rule';
 
 async function loadDrop(id: bigint) {
   const info = await publicClient.readContract({ address: factoryAddress!, abi: factoryAbi, functionName: 'getDrop', args: [id] });
@@ -16,6 +20,7 @@ async function loadDrop(id: bigint) {
 
 export default function DropPage() {
   const { id } = useParams<{ id: string }>();
+  const connecting = useIsConnecting();
   const [drop, setDrop] = useState<Awaited<ReturnType<typeof loadDrop>> | null>(null);
   const [proof, setProof] = useState<{ account: Address; attestation: Proof } | null>(null);
   const [status, setStatus] = useState('');
@@ -30,14 +35,24 @@ export default function DropPage() {
     if (valid && factoryAddress) refresh().catch(() => setError('Could not load this drop.'));
   }, [valid, refresh]);
 
-  if (isDemo) return <><h1>Fallback demo</h1><FallbackDemo task={findTask('GOOGLE_BUILDER')!} /></>;
-  if (!valid) return <p className="error">Unknown drop.</p>;
-  if (!factoryAddress) return <p className="error">NEXT_PUBLIC_FACTORY_ADDRESS is not set.</p>;
-  if (!drop) return <p className={error ? 'error' : ''}>{error || 'Loading…'}</p>;
+  const back = <Link href="/" className="muted">← All drops</Link>;
+
+  if (isDemo) {
+    return (
+      <div className="narrow">
+        {back}
+        <h1>Fallback demo</h1>
+        <p className="muted">This page has no contract and no on-chain data.</p>
+        <FallbackDemo task={findTask('GOOGLE_BUILDER')!} />
+      </div>
+    );
+  }
+  if (!valid) return <>{back}<p className="notice notice-bad">Unknown drop.</p></>;
+  if (!factoryAddress) return <>{back}<p className="notice notice-bad">NEXT_PUBLIC_FACTORY_ADDRESS is not set.</p></>;
+  if (!drop) return <>{back}<p className={error ? 'notice notice-bad' : 'muted'}>{error || 'Loading…'}</p></>;
 
   const task = findTask(drop.taskId);
-  // The creator controls the displayed metadata, so check it against the enforced hash.
-  const matches = !!task && ruleHashFor(task, drop.threshold)?.ruleHash === drop.ruleHash;
+  const kind = dropStatus(drop);
   const soldOut = drop.minted >= drop.maxSupply;
 
   async function act(fn: () => Promise<void>) {
@@ -46,9 +61,8 @@ export default function DropPage() {
     try {
       await fn();
     } catch (e) {
-      const x = e as { shortMessage?: string; message?: string };
       setStatus('');
-      setError(x.shortMessage ?? x.message ?? JSON.stringify(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -89,28 +103,51 @@ export default function DropPage() {
 
   return (
     <>
-      <h1>{drop.name}</h1>
-      <p>
-        {task?.label ?? 'Unknown task'}
-        {task?.requiresThreshold && ` ≥ ${drop.threshold}`} · {formatEther(drop.mintPrice)} BNB ·{' '}
-        {drop.minted.toString()}/{drop.maxSupply.toString()} minted
-      </p>
-      <p className="note">Contract {drop.drop}<br />Creator {drop.creator}</p>
+      {back}
+      <div className="title-row">
+        <h1>{drop.name || `Drop #${id}`}</h1>
+        <StatusBadge status={kind} />
+      </div>
+      <div className="detail">
+        <section className="card">
+          <h2>On-chain data</h2>
+          <dl>
+            <dt>Gating task</dt>
+            <dd>
+              {task?.label ?? 'Unknown task'}
+              {task?.requiresThreshold && ` ≥ ${drop.threshold}`}
+            </dd>
+            <dt>Mint price</dt>
+            <dd>{formatEther(drop.mintPrice)} BNB</dd>
+            <dt>Rule hash</dt>
+            <dd className="mono wrap">{drop.ruleHash}</dd>
+          </dl>
+          <Supply minted={drop.minted} max={drop.maxSupply} />
+          <CopyAddress label="Contract" address={drop.drop} />
+          <CopyAddress label="Creator" address={drop.creator} />
+        </section>
 
-      {task?.mode === 'fallback' ? (
-        <FallbackDemo task={task} />
-      ) : !task || !matches ? (
-        <p className="error">This drop’s on-chain rule does not match this app’s catalog. Minting is disabled here.</p>
-      ) : (
-        <>
-          <p className="note">Requires the Primus browser extension.</p>
-          <button onClick={prove} disabled={busy || soldOut}>1. Prove</button>
-          <button onClick={mint} disabled={busy || soldOut || !proof}>2. Mint</button>
-          {soldOut && <p>Sold out.</p>}
-          {status && <p>{status}</p>}
-          {error && <p className="error">{error}</p>}
-        </>
-      )}
+        {kind === 'fallback' ? (
+          <FallbackDemo task={task!} />
+        ) : kind === 'unverified' ? (
+          <section className="card">
+            <h2>Minting disabled</h2>
+            <p className="notice notice-bad">This drop’s on-chain rule does not match this app’s catalog.</p>
+          </section>
+        ) : (
+          <section className="card">
+            <h2>Mint</h2>
+            <p className="muted">Sends a real transaction on BSC. Requires the Primus browser extension.</p>
+            <div className="actions">
+              <button onClick={prove} disabled={busy || connecting || soldOut}>1. Prove</button>
+              <button onClick={mint} disabled={busy || connecting || soldOut || !proof}>2. Mint</button>
+            </div>
+            {soldOut && <p>Sold out.</p>}
+            {status && <p role="status">{status}</p>}
+            {error && <p className="error" role="alert">{error}</p>}
+          </section>
+        )}
+      </div>
     </>
   );
 }
