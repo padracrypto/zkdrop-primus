@@ -1,6 +1,6 @@
 import type { DropStatus } from '@/lib/drop';
 
-const LABELS: Record<DropStatus, string> = { live: 'LIVE GATED', fallback: 'FALLBACK DEMO', unverified: 'UNVERIFIED' };
+const LABELS: Record<DropStatus, string> = { live: 'LIVE GATED', demo: 'OPEN DEMO', fallback: 'FALLBACK DEMO', unverified: 'UNVERIFIED' };
 
 export function StatusBadge({ status }: { status: DropStatus }) {
   return <span className={`badge badge-${status}`}>{LABELS[status]}</span>;

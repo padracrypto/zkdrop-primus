@@ -106,7 +106,7 @@ button.link { display: flex; width: 100%; margin-top: 0.4rem; background: none; 
 
 .badge { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, currentColor 10%, #0d0f14); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.05em; white-space: nowrap; }
 .badge-live { color: var(--ok); }
-.badge-fallback { color: #f0a3ab; }
+.badge-fallback, .badge-demo { color: #f0a3ab; }
 .badge-unverified { color: #f2b483; }
 
 .supply { margin: 0.5rem 0 0; font-size: 0.85rem; }
@@ -147,6 +147,15 @@ input[type='radio'], input[type='checkbox'] { accent-color: var(--accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem; border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; }
 .option.selected { border-color: var(--accent); background: #f0b90b0d; }
 .option > :last-child { margin-left: auto; }
+.option.blocked { opacity: 0.6; cursor: not-allowed; }
+.option-subtitle { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+.price-field { min-width: 0; margin: 0.6rem 0; }
+.price-field p { margin: 0.35rem 0 0; }
+.price-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.5rem; }
+.price-head label { margin: 0; }
+.segmented { display: flex; gap: 2px; }
+.segmented button { line-height: 1.4; background: var(--raised); color: var(--muted); border-color: var(--border-strong); }
+.segmented button[aria-pressed='true'] { background: var(--accent); color: #141005; border-color: var(--accent); }
 
 .invite { max-width: 460px; margin: 0 auto; }
 .invite .art { margin: 1rem 0; border-radius: 12px; }

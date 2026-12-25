@@ -22,7 +22,7 @@ export default function Home() {
         <p className="lead">Prove something about a web account, then claim your NFT.</p>
         <div className="actions">
           <Link href="/create" className="button">Launch a drop</Link>
-          <Link href="/drop/demo" className="button ghost">Try the fallback demo</Link>
+          <Link href="/drop/demo" className="button ghost">Try the open demo</Link>
         </div>
       </section>
 

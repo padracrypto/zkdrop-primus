@@ -75,14 +75,14 @@ export default function DropPage() {
         {back}
         <div className="detail">
           <section className="hero-card">
-            <Artwork name="Fallback demo" />
+            <Artwork name="Open demo" />
             <div className="hero-body">
-              <StatusBadge status="fallback" />
-              <h1>Fallback demo</h1>
+              <StatusBadge status="demo" />
+              <h1>Open demo</h1>
               <p className="muted">This page has no contract and no on-chain data.</p>
             </div>
           </section>
-          <FallbackDemo task={findTask('GOOGLE_BUILDER')!} />
+          <FallbackDemo task={findTask('OPEN_DEMO')!} />
         </div>
       </>
     );
@@ -113,7 +113,7 @@ export default function DropPage() {
         </section>
 
         <div className="stack">
-          {kind === 'fallback' ? (
+          {kind === 'fallback' || kind === 'demo' ? (
             <FallbackDemo task={task!} />
           ) : kind === 'unverified' ? (
             <section className="card claim">
@@ -144,7 +144,7 @@ export default function DropPage() {
             <dd>
               {kind === 'live'
                 ? 'Verify with the Primus extension, then claim within 10 minutes. One NFT per wallet.'
-                : kind === 'fallback'
+                : kind === 'fallback' || kind === 'demo'
                   ? 'Demo only. Nobody can mint from this drop on-chain.'
                   : 'Claiming is disabled here because the rule cannot be checked.'}
             </dd>

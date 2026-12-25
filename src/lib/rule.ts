@@ -3,12 +3,15 @@ import type { Task } from '@/config/taskCatalog';
 
 export const isValidThreshold = (v: string) => /^(0|[1-9]\d{0,14})(\.\d{1,8})?$/.test(v);
 
+/**
+ * Marker no attestation can hash to, so such a drop can never mint on-chain.
+ * The prefix is stored in existing drops: do not change it.
+ */
+export const demoRuleHash = (taskKey: string): Hex => keccak256(toHex(`FALLBACK_DEMO:${taskKey}`));
+
 /** Must stay byte-for-byte equal to GatedDrop.computeRuleHash. */
 export function ruleHashFor(task: Task, threshold: string): { ruleHash: Hex; bindData: boolean } | null {
-  // Fallback tasks get a marker no attestation can hash to, so they can never mint on-chain.
-  if (task.mode === 'fallback') {
-    return { ruleHash: keccak256(toHex(`FALLBACK_DEMO:${task.key}`)), bindData: false };
-  }
+  if (task.mode === 'demo') return { ruleHash: demoRuleHash(task.key), bindData: false };
   const rule = task.rule;
   if (!rule) return null;
   const bindData = !!task.requiresThreshold;

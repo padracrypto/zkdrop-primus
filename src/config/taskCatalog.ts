@@ -1,4 +1,4 @@
-export type TaskKey = 'X_ACCOUNT_OWNERSHIP' | 'BYBIT_SPOT_VOLUME' | 'GOOGLE_BUILDER';
+export type TaskKey = 'X_ACCOUNT_OWNERSHIP' | 'BYBIT_SPOT_VOLUME' | 'GOOGLE_BUILDER' | 'OPEN_DEMO';
 
 /**
  * What the on-chain rule pins. Copy these VERBATIM from a real attestation
@@ -48,6 +48,9 @@ const toRule = (o: CalibrationOutput, jsonPath: string): CalibratedRule => {
 /** X ownership. Delete `data` before pasting: it holds your account name and is not used. */
 export const ownershipRule = (o: CalibrationOutput): CalibratedRule => toRule(o, JSON_PATHS.X_ACCOUNT_OWNERSHIP);
 
+/** Google ownership. Delete `data` before pasting, as for X. */
+export const googleRule = (o: CalibrationOutput): CalibratedRule => toRule(o, JSON_PATHS.GOOGLE_BUILDER);
+
 /**
  * Bybit volume. Paste the output of a PASSING conditional run, plus the field name and the
  * threshold you used. Use a distinctive threshold (e.g. "1.2345") so it can be located.
@@ -70,11 +73,16 @@ export const thresholdRule = (
 export type Task = {
   key: TaskKey;
   label: string;
+  /** Shown under the label in the gating options on /create. */
+  subtitle?: string;
   templateId: string;
   jsonPath: string;
   requiresThreshold?: boolean;
-  mode: 'live' | 'fallback';
+  /** `demo`: no proof and no mintable rule; the claim is only simulated. */
+  mode: 'live' | 'demo';
   rule: CalibratedRule | null;
+  /** External error that currently prevents calibration. */
+  blockedBy?: string;
 };
 
 const JSON_PATHS = {
@@ -85,6 +93,7 @@ const JSON_PATHS = {
 
 // Calibration: replace `null` below with one of these (see README).
 //   rule: ownershipRule({ ...pasted JSON }),
+//   rule: googleRule({ ...pasted JSON }),
 //   rule: thresholdRule({ ...pasted JSON }, { conditionField: '...', threshold: '1.2345' }),
 export const TASKS: readonly Task[] = [
   {
@@ -94,6 +103,7 @@ export const TASKS: readonly Task[] = [
     jsonPath: JSON_PATHS.X_ACCOUNT_OWNERSHIP,
     mode: 'live',
     rule: null,
+    blockedBy: 'Primus 00013',
   },
   {
     key: 'BYBIT_SPOT_VOLUME',
@@ -103,13 +113,23 @@ export const TASKS: readonly Task[] = [
     requiresThreshold: true,
     mode: 'live',
     rule: null,
+    blockedBy: 'Primus 00013',
   },
   {
     key: 'GOOGLE_BUILDER',
-    label: 'Google builder',
+    label: 'Google Account Ownership',
+    subtitle: 'Google Developer — verify Google account ownership',
     templateId: '77a68f69-69bc-4247-a44e-b503c6379769',
     jsonPath: JSON_PATHS.GOOGLE_BUILDER,
-    mode: 'fallback',
+    mode: 'live',
+    rule: null,
+  },
+  {
+    key: 'OPEN_DEMO',
+    label: 'Demo (no gate)',
+    templateId: '',
+    jsonPath: '',
+    mode: 'demo',
     rule: null,
   },
 ];

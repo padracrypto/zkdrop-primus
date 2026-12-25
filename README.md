@@ -15,9 +15,10 @@ Gated NFT launchpad on BNB Smart Chain (chainId 56) using Primus Labs zkTLS. MVP
 | --- | --- |
 | X account ownership | Blocked: not calibrated, so drops cannot be created |
 | Bybit spot volume | Blocked: not calibrated, so drops cannot be created |
-| Google builder | Fallback demo only; can never mint on-chain |
+| Google Account Ownership | Calibratable (Account Ownership template `77a68f69-69bc-4247-a44e-b503c6379769`); drops cannot be created until its rule is added |
+| Demo (no gate) | Simulated claim only; can never mint on-chain |
 
-Live X and Bybit gating is blocked by an external Primus calibration error (`00013`). The UI labels fallback drops `FALLBACK DEMO`, and drops that do not match a calibrated rule `UNVERIFIED`.
+Live X and Bybit gating is blocked by an external Primus calibration error (`00013`). The UI labels demo drops `OPEN DEMO`, Google drops created while it was demo-only `FALLBACK DEMO`, and drops that do not match a calibrated rule `UNVERIFIED`.
 
 ## Artwork
 
@@ -60,10 +61,11 @@ The tests use a mock verifier that mirrors the upstream signature check. They do
 The on-chain rule pins the exact request URL, method, body, response paths and conditions of a proof. These cannot be read from a template ID, so copy them from a real proof.
 
 1. Start the app with Primus credentials set and open `/create`.
-2. Expand **Why are … locked?**, open **Calibration (developer)** under the task, and run a proof.
+2. Expand **Calibrate tasks (developers)**, open **Calibration (developer)** under the task, and run a proof.
 3. X: in `src/config/taskCatalog.ts`, set `rule: ownershipRule({ ... })` with the printed JSON, after deleting its `data` line.
-4. Bybit: use the printed `keyName` to run again with a condition and a distinctive threshold you pass, such as `1.2345`. Set `rule: thresholdRule({ ... }, { conditionField: '<keyName>', threshold: '1.2345' })`.
-5. Bybit: run once with a threshold you **fail**, and confirm that `data` differs from the passing run. If it is identical, do not ship the task.
+4. Google: set `rule: googleRule({ ... })` the same way, after deleting its `data` line.
+5. Bybit: use the printed `keyName` to run again with a condition and a distinctive threshold you pass, such as `1.2345`. Set `rule: thresholdRule({ ... }, { conditionField: '<keyName>', threshold: '1.2345' })`.
+6. Bybit: run once with a threshold you **fail**, and confirm that `data` differs from the passing run. If it is identical, do not ship the task.
 
 The helpers stop the build if the response path or timestamp format is not what the app expects.
 
@@ -71,7 +73,7 @@ Also confirm:
 
 - `timestamp` is in milliseconds (13 digits). The contract assumes this and rejects every mint otherwise.
 - The URL and body contain nothing that changes between users or requests (timestamps, signatures). If they do, exact matching cannot work.
-- For X, `data` contains only the account identifier. It is used to allow one mint per account, so changing fields would weaken that.
+- For X and Google, `data` contains only the account identifier. It is used to allow one mint per account, so changing fields would weaken that.
 
 ## Deploy
 

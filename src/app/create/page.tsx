@@ -14,9 +14,12 @@ import { connectWallet, errorMessage, factoryAbi, factoryAddress, publicClient }
 import { publishListing, type ListingResult } from '@/lib/listingClient';
 import { isValidThreshold, ruleHashFor } from '@/lib/rule';
 
-const isLocked = (t: Task) => t.mode === 'live' && !t.rule;
-const OPEN_TASKS = TASKS.filter((t) => !isLocked(t));
-const LOCKED_TASKS = TASKS.filter(isLocked);
+const isUncalibrated = (t: Task) => t.mode === 'live' && !t.rule;
+const isBlocked = (t: Task) => isUncalibrated(t) && !!t.blockedBy;
+const UNCALIBRATED_TASKS = TASKS.filter(isUncalibrated);
+// Blocked options go last.
+const OPTIONS = [...TASKS].sort((a, b) => Number(isBlocked(a)) - Number(isBlocked(b)));
+const DEFAULT_TASK = OPTIONS.find((t) => !isUncalibrated(t))!;
 
 const STORAGE_LABELS = {
   blob: 'Cloud artwork storage active',
@@ -31,7 +34,8 @@ type Created = { id: string; drop: Address; name: string; mode: Task['mode']; im
 export default function Create() {
   const connecting = useIsConnecting();
   const [form, setForm] = useState({ name: '', symbol: '', maxSupply: '100', price: '0.01', threshold: '1000' });
-  const [taskKey, setTaskKey] = useState<TaskKey>(OPEN_TASKS[0].key);
+  const [isFree, setIsFree] = useState(false);
+  const [taskKey, setTaskKey] = useState<TaskKey>(DEFAULT_TASK.key);
   const [image, setImage] = useState<Blob | null>(null);
   const [listPublicly, setListPublicly] = useState(true);
   const [storage, setStorage] = useState<ArtStorage | 'unknown' | null>(null);
@@ -70,7 +74,7 @@ export default function Create() {
         address: factoryAddress,
         abi: factoryAbi,
         functionName: 'createDrop',
-        args: [form.name, form.symbol, task.key, threshold, BigInt(form.maxSupply), parseEther(form.price), rule.ruleHash, rule.bindData],
+        args: [form.name, form.symbol, task.key, threshold, BigInt(form.maxSupply), isFree ? 0n : parseEther(form.price),rule.ruleHash, rule.bindData],
       });
       const hash = await wallet.writeContract(request);
       setTxHash(hash);
@@ -182,30 +186,53 @@ export default function Create() {
               <label>Name<input {...field('name')} maxLength={64} placeholder="Genesis Builders" /></label>
               <label>Symbol<input {...field('symbol')} maxLength={12} placeholder="GEN" /></label>
               <label>Max supply<input {...field('maxSupply')} inputMode="numeric" pattern="[1-9][0-9]*" /></label>
-              <label>Mint price (BNB)<input {...field('price')} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,18})?" /></label>
+              <div className="price-field">
+                <div className="price-head">
+                  <label htmlFor="price">Mint price (BNB)</label>
+                  <div className="segmented" role="group" aria-label="Mint type">
+                    <button type="button" className="small" aria-pressed={!isFree} onClick={() => setIsFree(false)}>Paid</button>
+                    <button type="button" className="small" aria-pressed={isFree} onClick={() => setIsFree(true)}>Free</button>
+                  </div>
+                </div>
+                {/* form.price is kept while Free, so switching back restores it. */}
+                <input id="price" {...field('price')} value={isFree ? '0' : form.price} readOnly={isFree} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,18})?" />
+                {isFree && <p className="muted small-text">Free mint. Claimers still pay network gas.</p>}
+              </div>
             </div>
           </fieldset>
 
           <fieldset className="card" disabled={busy}>
             <legend className="sr-only">Gating condition</legend>
             <h2>Gating condition</h2>
-            {OPEN_TASKS.map((t) => (
-              <label key={t.key} className={`option ${t.key === taskKey ? 'selected' : ''}`}>
-                <input type="radio" name="task" checked={t.key === taskKey} onChange={() => setTaskKey(t.key)} />
-                <span>{t.label}</span>
-                <StatusBadge status={t.mode} />
+            {OPTIONS.map((t) => (
+              <label key={t.key} className={`option ${t.key === taskKey ? 'selected' : ''} ${isBlocked(t) ? 'blocked' : ''}`}>
+                <input type="radio" name="task" checked={t.key === taskKey} disabled={isBlocked(t)} onChange={() => setTaskKey(t.key)} />
+                <span>
+                  {t.label}
+                  {t.subtitle && <small className="option-subtitle">{t.subtitle}</small>}
+                </span>
+                {isBlocked(t) ? (
+                  <span className="badge badge-unverified">🔒 LOCKED · {t.blockedBy}</span>
+                ) : isUncalibrated(t) ? (
+                  <span className="badge badge-unverified">NEEDS CALIBRATION</span>
+                ) : (
+                  <StatusBadge status={t.mode} />
+                )}
               </label>
             ))}
             {task.requiresThreshold && (
               <label>Minimum volume<input {...field('threshold')} inputMode="decimal" /></label>
             )}
             {task.requiresThreshold && !isValidThreshold(threshold) && <p className="error">Enter a positive number.</p>}
-            {task.mode === 'fallback' && (
-              <p className="muted small-text">Demo only: can’t be minted on-chain, and creating it still costs gas.</p>
-            )}
-            {LOCKED_TASKS.length > 0 && (
+            {task.mode === 'demo' && (
               <p className="muted small-text">
-                🔒 {LOCKED_TASKS.map((t) => t.label).join(' and ')}: locked until calibrated (Primus error 00013).
+                For testing without a proof. The claim is simulated and no NFT can be minted, because the contract always
+                requires a Primus attestation. Creating it is a real BSC transaction and costs gas.
+              </p>
+            )}
+            {isUncalibrated(task) && (
+              <p className="muted small-text">
+                {task.label} needs calibration (below). Drops can be created once its rule is in the task catalog.
               </p>
             )}
           </fieldset>
@@ -230,7 +257,7 @@ export default function Create() {
 
           {!factoryAddress && <p className="notice notice-bad">NEXT_PUBLIC_FACTORY_ADDRESS is not set.</p>}
           <button className="wide" disabled={busy || connecting || !rule || !image || !factoryAddress}>
-            {busy ? 'Working…' : image ? 'Create on BSC' : 'Add artwork to continue'}
+            {busy ? 'Working…' : isUncalibrated(task) ? 'Calibration required' : image ? 'Create on BSC' : 'Add artwork to continue'}
           </button>
           {step && <p role="status" className="muted">{step}</p>}
           {txHash && (
@@ -242,12 +269,13 @@ export default function Create() {
         </div>
       </form>
 
-      {LOCKED_TASKS.length > 0 && (
+      {UNCALIBRATED_TASKS.length > 0 && (
         <details className="drawer card">
-          <summary>Calibrate locked tasks (developers)</summary>
-          {LOCKED_TASKS.map((t) => (
+          <summary>Calibrate tasks (developers)</summary>
+          {UNCALIBRATED_TASKS.map((t) => (
             <div key={t.key}>
               <h3>{t.label}</h3>
+              {t.blockedBy && <p className="muted small-text">Locked: calibration currently fails with {t.blockedBy}.</p>}
               <Calibration task={t} />
             </div>
           ))}
